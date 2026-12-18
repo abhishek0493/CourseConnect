@@ -1,6 +1,6 @@
 # CourseConnect — Production Deployment Checklist
 
-**Architecture:** Same-origin **monolith on Render** — one Express service serves both the built Vite SPA and the `/api/v1/*` API · **Managed MySQL 8**
+**Architecture:** Same-origin **monolith on Render** — one Express service serves both the built Vite SPA and the `/api/v1/*` API · **Managed PostgreSQL (Aiven)**
 
 ```
   Browser ──HTTPS──> courseconnect.example.com   (Render Web Service)
@@ -11,9 +11,34 @@
                      └──────────────────┬───────────────────┘
                                         │ TLS (private)
                                         ▼
-                                  Managed MySQL 8
-                                  (Aiven / Railway / RDS, daily backups)
+                                  Managed PostgreSQL
+                                  (Aiven free plan, daily backups)
 ```
+
+---
+
+## ⚠ Database moved from MySQL to PostgreSQL (December 2026)
+Aiven retired its free MySQL plan: the MySQL service is powered off on **Dec 21, 2026**
+and its data and backups are deleted after that. The app now runs on Aiven's **free
+PostgreSQL** plan (1 GB storage, 20 connections, no pooling). The MySQL-specific steps in
+the phases below are kept for history; where they disagree with this section, this wins.
+
+**Code:** Knex uses the `pg` driver (`mysql2` removed). Inserts use `.returning('id')`,
+search uses `ILIKE`, emails and community-name checks compare with `LOWER()` (MySQL did
+this by default), raw SQL is parameterised, and BIGINT/COUNT values are parsed to numbers
+in `knexfile.js`. The production pool defaults to max 5 (`DB_POOL_MAX`).
+
+**Data move (one time, before Dec 21):**
+1. Aiven console → power on the MySQL service if it's off; note its connection details and download `ca.pem`.
+2. Create a **Free** PostgreSQL service in the same Aiven project.
+3. Back up MySQL first: `mysqldump --ssl-mode=VERIFY_CA --ssl-ca=ca.pem --single-transaction --set-gtid-purged=OFF --no-tablespaces --databases <db> > courseconnect-backup.sql` (check it ends with `-- Dump completed`).
+4. Fill in `scripts/db/mysql-to-pg.load` and run `pgloader scripts/db/mysql-to-pg.load`.
+5. Run `scripts/db/count-rows.sql` on both databases and compare the numbers.
+6. Optional least-privilege user: `scripts/db/create-app-user.sql` (fresh password).
+7. `npm run db:check` with the new values, then set `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_DATABASE`
+   (`defaultdb`) and the new `DB_CA` in Render, and deploy this branch.
+
+The `knex_migrations` table is copied over, so `knex migrate:latest` in pre-deploy is a no-op.
 
 ---
 
@@ -139,7 +164,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 ## Phase 6 — CI/CD
 - [ ] Branch model: feature → `master`; deploy from `master`
 - [ ] GitHub Actions on PR + main:
-  - [ ] `npm ci` → `npm test` (Jest/Supertest) against a MySQL **service container** with migrations applied
+  - [ ] `npm ci` → `npm test` (Jest/Supertest) against a Postgres **service container** with migrations applied
   - [ ] `npm run build` (catches client build breakage incl. JSX-in-`.js` Vite config)
   - [ ] Lint/format gate · `npm audit --production`
 - [ ] Render auto-deploys `master` (pre-deploy migration runs first)
@@ -207,8 +232,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 ---
 
 ### Top risks to keep front-of-mind
-1. **MySQL 8 auth + driver** — fixed by moving to `mysql2`; still confirm the managed DB user connects (Phase 2).
-2. **Local `.env` points at ClearDB** — repoint to local MySQL so dev doesn't mutate the live DB (Phase 1 remaining).
+1. **Database driver** — now `pg` (PostgreSQL); confirm the managed DB user connects with `npm run db:check`.
+2. **Local `.env` points at ClearDB** — repoint to local Postgres so dev doesn't mutate the live DB (Phase 1 remaining).
 3. **Build-time frontend env** — `VITE_BASE_URL` is inlined at build; origin-relative (`""`) avoids host coupling but changes still need a re-deploy.
 4. **Migrations in pre-deploy** with `NODE_ENV=production` — verify Knex selects `production` and SSL connects.
 5. **Leaked dev DB password** in git history — rotate + (optionally) purge.

@@ -7,13 +7,19 @@
 // so load it here too. dotenv never overrides vars already in the environment, so
 // inline overrides (e.g. `DB_HOST=… npx knex migrate:latest`) still win.
 const fs = require('fs');
+const { types } = require('pg');
 require('dotenv').config();
+
+// Postgres returns COUNT(*) and BIGINT columns (OID 20) as strings so it never
+// loses precision. Every count and id in this app fits easily in a JS number,
+// and the code was written against MySQL, which returned numbers, so parse them.
+types.setTypeParser(20, (value) => (value === null ? null : parseInt(value, 10)));
 
 /**
  * @type { Object.<string, import("knex").Knex.Config> }
  */
 
-// Managed MySQL providers (Aiven, RDS, etc.) require TLS. Enable with DB_SSL=true.
+// Managed Postgres providers (Aiven, RDS, etc.) require TLS. Enable with DB_SSL=true.
 // Provide the CA for strict verification as either DB_CA_FILE (path to ca.pem) or
 // DB_CA (inline PEM contents — used by Render, where you paste the cert).
 const caCert = process.env.DB_CA_FILE
@@ -32,8 +38,8 @@ const ssl =
 // must not silently fall back to an unencrypted connection.
 const baseConnection = {
   host: process.env.DB_HOST || 'localhost',
-  port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 3306,
-  user: process.env.DB_USER || 'root',
+  port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 5432,
+  user: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_DATABASE || 'CourseConnect',
   ...(ssl ? { ssl } : {}),
@@ -41,13 +47,13 @@ const baseConnection = {
 
 module.exports = {
   development: {
-    client: 'mysql2',
+    client: 'pg',
     connection: baseConnection,
     pool: { min: 0, max: 7 },
   },
 
   test: {
-    client: 'mysql2',
+    client: 'pg',
     connection: {
       ...baseConnection,
       database: process.env.DB_TEST_DATABASE || baseConnection.database,
@@ -56,11 +62,13 @@ module.exports = {
   },
 
   production: {
-    client: 'mysql2',
+    client: 'pg',
     connection: baseConnection,
+    // Aiven's free Postgres plan allows 20 connections in total, shared with
+    // migrations and any console sessions, so keep the app's pool small.
     pool: {
-      min: Number(process.env.DB_POOL_MIN || 2),
-      max: Number(process.env.DB_POOL_MAX || 10),
+      min: Number(process.env.DB_POOL_MIN || 0),
+      max: Number(process.env.DB_POOL_MAX || 5),
     },
     migrations: { tableName: 'knex_migrations' },
   },

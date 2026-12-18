@@ -30,18 +30,21 @@ const findUserMembership = async (userId, communityId) => {
 };
 
 const checkNameExists = async (name) => {
-  const existing = await db('communities').where('name', name).first();
+  // MySQL compared names case-insensitively; keep that so "Foo" and "foo" clash.
+  const existing = await db('communities')
+    .whereRaw('LOWER(name) = LOWER(?)', [name])
+    .first();
   return !!existing;
 };
 
 const create = async (data) => {
-  const [id] = await db('communities').insert(data);
-  return id;
+  const [row] = await db('communities').insert(data).returning('id');
+  return row.id;
 };
 
 const addUserCommunity = async (data) => {
-  const [id] = await db('user_communities').insert(data);
-  return id;
+  const [row] = await db('user_communities').insert(data).returning('id');
+  return row.id;
 };
 
 const updateUserCommunity = async (whereObj, update) => {

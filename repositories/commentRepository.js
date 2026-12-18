@@ -5,8 +5,8 @@ const findThreadById = async (threadId) => {
 };
 
 const createComment = async (data) => {
-  const [id] = await db('comments').insert(data);
-  return id;
+  const [row] = await db('comments').insert(data).returning('id');
+  return row.id;
 };
 
 const getCommentAction = async (userId, commentId) => {
