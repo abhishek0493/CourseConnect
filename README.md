@@ -48,7 +48,7 @@ Course Connect is a web application designed to help users discover, share, and 
 - Node.js
 - Express.js
 - Knex.js
-- MySQL 8
+- PostgreSQL
 
 ### Deployment:
 
@@ -67,7 +67,7 @@ Course Connect is a web application designed to help users discover, share, and 
 ### Prerequisites
 
 - Node.js & npm installed
-- MySQL database set up
+- PostgreSQL database set up
 - Heroku CLI (for deployment)
 
 ### Steps to Run Locally
@@ -89,8 +89,12 @@ Course Connect is a web application designed to help users discover, share, and 
    - Add the following values:
      ```env
      PORT=5000
-     DATABASE_URL=mysql://user:password@localhost:3306/course_connect
-     JWT_SECRET=your_secret_key
+     DB_HOST=localhost
+     DB_PORT=5432
+     DB_USER=postgres
+     DB_PASSWORD=
+     DB_DATABASE=CourseConnect
+     JWT_SECRET_KEY=your_secret_key
      ```
 5. Run database migrations:
    ```sh
@@ -113,8 +117,8 @@ Course Connect is a web application designed to help users discover, share, and 
    ```
 3. Set environment variables on Heroku:
    ```sh
-   heroku config:set DATABASE_URL=mysql://user:password@your-heroku-db
-   heroku config:set JWT_SECRET=your_secret_key
+   heroku config:set DB_HOST=... DB_PORT=... DB_USER=... DB_PASSWORD=... DB_DATABASE=... DB_SSL=true
+   heroku config:set JWT_SECRET_KEY=your_secret_key
    ```
 
 ## API Endpoints

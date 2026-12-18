@@ -1,0 +1,16 @@
+-- pgloader command file: copies Course Connect from Aiven MySQL into Aiven PostgreSQL.
+-- Replace the CAPITAL placeholders with values from each service's Overview > Connection information.
+-- If a password has special characters (@ : / ? #), URL-encode them (e.g. @ -> %40).
+-- No tinyint->boolean cast on purpose: the app compares these columns with 0/1.
+
+LOAD DATABASE
+  FROM mysql://MYSQL_USER:MYSQL_PASSWORD@MYSQL_HOST:MYSQL_PORT/MYSQL_DATABASE?sslmode=require
+  INTO postgresql://PG_USER:PG_PASSWORD@PG_HOST:PG_PORT/defaultdb?sslmode=require
+
+WITH create tables, create indexes, foreign keys, reset sequences
+
+CAST type date drop not null drop default using zero-dates-to-null,
+     type datetime drop not null drop default using zero-dates-to-null
+
+-- pgloader puts MySQL tables in a schema named after the MySQL database; move them to public
+ALTER SCHEMA 'MYSQL_DATABASE' RENAME TO 'public';

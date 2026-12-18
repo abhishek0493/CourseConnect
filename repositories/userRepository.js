@@ -1,7 +1,8 @@
 const db = require('../db');
 
 const findByEmail = async (email) => {
-  return db('users').where({ email }).first();
+  // MySQL compared emails case-insensitively; Postgres doesn't, so match on LOWER().
+  return db('users').whereRaw('LOWER(email) = LOWER(?)', [email]).first();
 };
 
 const findByUuid = async (uuid) => {
@@ -16,8 +17,8 @@ const findById = async (id) => {
 };
 
 const create = async (data) => {
-  const [id] = await db('users').insert(data);
-  return id;
+  const [row] = await db('users').insert(data).returning('id');
+  return row.id;
 };
 
 const getUuidById = async (id) => {
@@ -30,31 +31,40 @@ const getStats = async (userId) => {
     .select(
       'u.name',
       db.raw(
-        `(SELECT COUNT(*) FROM user_communities as uc WHERE uc.status = 1 AND uc.is_author != 1 AND uc.user_id = ${userId}) as total_communities_joined`
+        `(SELECT COUNT(*) FROM user_communities as uc WHERE uc.status = 1 AND uc.is_author != 1 AND uc.user_id = ?) as total_communities_joined`,
+        [userId]
       ),
       db.raw(
-        `(SELECT COUNT(*) FROM communities as c WHERE c.created_by = ${userId}) as total_communities_created`
+        `(SELECT COUNT(*) FROM communities as c WHERE c.created_by = ?) as total_communities_created`,
+        [userId]
       ),
       db.raw(
-        `(SELECT COUNT(*) FROM threads as c WHERE c.user_id = ${userId}) as total_threads_created`
+        `(SELECT COUNT(*) FROM threads as c WHERE c.user_id = ?) as total_threads_created`,
+        [userId]
       ),
       db.raw(
-        `(SELECT COUNT(*) FROM comments as cmt WHERE cmt.user_id = ${userId} AND parent_comment_id = 0) as total_comments`
+        `(SELECT COUNT(*) FROM comments as cmt WHERE cmt.user_id = ? AND parent_comment_id = 0) as total_comments`,
+        [userId]
       ),
       db.raw(
-        `(SELECT COUNT(*) FROM comments as cmt WHERE cmt.user_id = ${userId} AND parent_comment_id != 0) as total_replies`
+        `(SELECT COUNT(*) FROM comments as cmt WHERE cmt.user_id = ? AND parent_comment_id != 0) as total_replies`,
+        [userId]
       ),
       db.raw(
-        `(SELECT COUNT(*) FROM user_communities as ucr WHERE ucr.community_id IN (SELECT c.id FROM communities as c WHERE c.created_by = ${userId} AND c.access_type != 1) AND ucr.is_author != 1 AND ucr.status = 0) as total_requests`
+        `(SELECT COUNT(*) FROM user_communities as ucr WHERE ucr.community_id IN (SELECT c.id FROM communities as c WHERE c.created_by = ? AND c.access_type != 1) AND ucr.is_author != 1 AND ucr.status = 0) as total_requests`,
+        [userId]
       ),
       db.raw(
-        `(SELECT COUNT(*) FROM user_thread_actions as uta WHERE uta.thread_id IN (SELECT t.id FROM threads as t WHERE t.user_id = ${userId}) AND uta.is_upvoted = 1 AND uta.user_id != ${userId}) as total_upvotes`
+        `(SELECT COUNT(*) FROM user_thread_actions as uta WHERE uta.thread_id IN (SELECT t.id FROM threads as t WHERE t.user_id = ?) AND uta.is_upvoted = 1 AND uta.user_id != ?) as total_upvotes`,
+        [userId, userId]
       ),
       db.raw(
-        `(SELECT COUNT(*) FROM user_thread_actions as uta WHERE uta.thread_id IN (SELECT t.id FROM threads as t WHERE t.user_id = ${userId}) AND uta.is_downvoted = 1 AND uta.user_id != ${userId}) as total_downvotes`
+        `(SELECT COUNT(*) FROM user_thread_actions as uta WHERE uta.thread_id IN (SELECT t.id FROM threads as t WHERE t.user_id = ?) AND uta.is_downvoted = 1 AND uta.user_id != ?) as total_downvotes`,
+        [userId, userId]
       ),
       db.raw(
-        `(SELECT COUNT(*) FROM user_thread_actions as uta WHERE uta.user_id = ${userId} AND uta.is_saved = 1) as total_saved`
+        `(SELECT COUNT(*) FROM user_thread_actions as uta WHERE uta.user_id = ? AND uta.is_saved = 1) as total_saved`,
+        [userId]
       )
     )
     .where({ id: userId });

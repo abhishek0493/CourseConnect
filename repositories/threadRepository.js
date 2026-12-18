@@ -16,8 +16,8 @@ const findWithCommunity = async (id) => {
 };
 
 const create = async (data) => {
-  const [id] = await db('threads').insert(data);
-  return id;
+  const [row] = await db('threads').insert(data).returning('id');
+  return row.id;
 };
 
 const incrementThread = async (id, increments) => {
@@ -113,7 +113,8 @@ const getTrendingThreads = async (userId, { isSaved, isCourse, isCategory, isAut
       'uta.is_upvoted',
       'uta.is_downvoted'
     )
-    .having('total_comments', '>', 1)
+    // Postgres can't use a select alias in HAVING, so repeat the aggregate.
+    .havingRaw('COUNT(comments.id) > ?', [1])
     .orderBy('t.id', 'desc');
 
   if (isSaved && isSaved == 1) query = query.andWhere('uta.is_saved', 1);
@@ -189,8 +190,14 @@ const searchThreads = async (userId, query) => {
     .leftJoin('user_thread_actions as uta', function () {
       this.on('uta.thread_id', '=', 't.id').andOn('uta.user_id', '=', userId);
     })
-    .where('c.name', 'like', `%${query}%`)
-    .orWhere('t.title', 'like', `%${query}%`)
+    // ILIKE keeps MySQL's case-insensitive LIKE behaviour on Postgres.
+    .where(function () {
+      this.where('c.name', 'ilike', `%${query}%`).orWhere(
+        't.title',
+        'ilike',
+        `%${query}%`
+      );
+    })
     .groupBy(
       't.id',
       'u.name',
@@ -252,7 +259,8 @@ const updateThreadAction = async (userId, threadId, update) => {
 // ─── Nested Comments (raw SQL) ─────────────────────────────────────────────────
 
 const getNestedComments = async (threadId) => {
-  const [rows] = await db.raw(`
+  const result = await db.raw(
+    `
     WITH RECURSIVE comment_hierarchy AS (
       SELECT
         c.id,
@@ -269,7 +277,7 @@ const getNestedComments = async (threadId) => {
         comments c
         INNER JOIN users u ON c.user_id = u.id
       WHERE
-        c.thread_id = ${threadId} AND c.parent_comment_id = 0
+        c.thread_id = ? AND c.parent_comment_id = 0
       UNION ALL
       SELECT
         c.id,
@@ -302,8 +310,10 @@ const getNestedComments = async (threadId) => {
       comment_hierarchy
     ORDER BY
       depth DESC;
-  `);
-  return rows;
+  `,
+    [threadId]
+  );
+  return result.rows;
 };
 
 module.exports = {

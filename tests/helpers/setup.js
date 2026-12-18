@@ -24,7 +24,8 @@ const seed = async () => {
   const user2Uuid = uuid();
   const password = await bcrypt.hash('Password123!', 10);
 
-  const [userId] = await db('users').insert({
+  const [{ id: userId }] = await db('users')
+    .insert({
     uuid: userUuid,
     name: `Test User ${ts}`,
     email: `testuser_${ts}@example.com`,
@@ -32,9 +33,11 @@ const seed = async () => {
     type: 2,
     type_value: '',
     consent: 1,
-  });
+    })
+    .returning('id');
 
-  const [user2Id] = await db('users').insert({
+  const [{ id: user2Id }] = await db('users')
+    .insert({
     uuid: user2Uuid,
     name: `Test User2 ${ts}`,
     email: `testuser2_${ts}@example.com`,
@@ -42,21 +45,24 @@ const seed = async () => {
     type: 2,
     type_value: '',
     consent: 1,
-  });
+    })
+    .returning('id');
 
   // ── Category (use first existing one) ─────────────────────────────────────
   const category = await db('categories').first();
   const categoryId = category.id;
 
   // ── Communities ───────────────────────────────────────────────────────────
-  const [communityId] = await db('communities').insert({
+  const [{ id: communityId }] = await db('communities')
+    .insert({
     name: `testcomm-${ts}`,
     title: `Test Community ${ts}`,
     category_id: categoryId,
     access_type: 1, // public
     description: 'Integration test community',
     created_by: userId,
-  });
+    })
+    .returning('id');
 
   // Community author record
   await db('user_communities').insert({
@@ -66,14 +72,16 @@ const seed = async () => {
     status: 1,
   });
 
-  const [privateCommunityId] = await db('communities').insert({
+  const [{ id: privateCommunityId }] = await db('communities')
+    .insert({
     name: `testpriv-${ts}`,
     title: `Test Private Community ${ts}`,
     category_id: categoryId,
     access_type: 2, // private
     description: 'Private integration test community',
     created_by: userId,
-  });
+    })
+    .returning('id');
 
   await db('user_communities').insert({
     user_id: userId,
@@ -83,21 +91,25 @@ const seed = async () => {
   });
 
   // ── Thread ──────────────────────────────────────────────────────────────
-  const [threadId] = await db('threads').insert({
+  const [{ id: threadId }] = await db('threads')
+    .insert({
     community_id: communityId,
     user_id: userId,
     title: `Test Thread ${ts}`,
     type: 2, // General
     body: 'Integration test thread body',
-  });
+    })
+    .returning('id');
 
   // ── Comment ───────────────────────────────────────────────────────────────
-  const [commentId] = await db('comments').insert({
+  const [{ id: commentId }] = await db('comments')
+    .insert({
     thread_id: threadId,
     user_id: userId,
     comment: 'Integration test comment',
     parent_comment_id: 0,
-  });
+    })
+    .returning('id');
 
   // ── Store in ctx ──────────────────────────────────────────────────────────
   Object.assign(ctx, {
