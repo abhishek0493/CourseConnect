@@ -89,7 +89,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done.
 - [x] Origin-relative API base wired (`VITE_BASE_URL=""` → `/api/v1`)
 
 ### Remaining (user / external actions)
-- [ ] **Rotate the leaked dev DB password** in the actual MySQL server (it was committed as `abhishek@93`); treat as compromised
+- [ ] **Rotate the leaked dev DB password** in the actual MySQL server (its value was committed to this repo's history); treat as compromised
 - [ ] **Fix local `.env`**: it currently points `DB_*` at the remote **ClearDB/Heroku** DB with `NODE_ENV=development`. Now that dev reads `DB_*` from env, point these at your **local** MySQL (see `.env.example`) to avoid local dev hitting the live DB
 - [ ] Remove obsolete `REACT_APP_*` keys from the backend `.env`
 - [ ] (Optional, recommended) Replace deprecated **`xss-clean`** with a maintained sanitizer or rely on existing `joi` validation
